@@ -252,7 +252,8 @@ BEGIN
   SELECT COALESCE(MAX(NULLIF(split_part(invoice_number, '-', 3), '')::INTEGER), 0) + 1
   INTO v_seq
   FROM public.transactions
-  WHERE invoice_number LIKE v_prefix || '%';
+  WHERE invoice_number LIKE v_prefix || '%'
+    AND invoice_number ~ ('^' || v_prefix || '[0-9]+$');
 
   v_invoice_number := v_prefix || lpad(v_seq::TEXT, 4, '0');
 

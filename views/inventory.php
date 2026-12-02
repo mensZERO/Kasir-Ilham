@@ -14,17 +14,18 @@ $initialStatus = in_array($requestedStatus, ['semua', 'menipis', 'habis'], true)
     </div>
     <div class="rounded-xl border border-amber-300/80 bg-amber-50 p-3.5 sm:p-4">
       <div class="text-xs font-medium text-amber-900">Stok Menipis</div>
-      <div class="mt-1 font-mono text-xl font-bold text-amber-700 tabular-nums"><?= (int)$summary['lowStockCount'] ?></div>
+      <div id="inv-kpi-low" class="mt-1 font-mono text-xl font-bold text-amber-700 tabular-nums"><?= (int)$summary['lowStockCount'] ?></div>
     </div>
     <div class="rounded-xl border border-red-300/80 bg-red-50 p-3.5 sm:p-4">
       <div class="text-xs font-medium text-red-900">Stok Habis</div>
-      <div class="mt-1 font-mono text-xl font-bold text-red-700 tabular-nums"><?= (int)$summary['outOfStockCount'] ?></div>
+      <div id="inv-kpi-out" class="mt-1 font-mono text-xl font-bold text-red-700 tabular-nums"><?= (int)$summary['outOfStockCount'] ?></div>
     </div>
     <div class="rounded-xl border border-emerald-300/80 bg-[#e6f0ec] p-3.5 sm:p-4">
       <div class="text-xs font-medium text-emerald-900">Nilai Aset (Modal)</div>
       <div class="mt-1 truncate font-mono text-lg font-bold text-emerald-800 tabular-nums sm:text-xl"><?= e(formatRupiah($summary['inventoryAssetValue'])) ?></div>
     </div>
   </div>
+  <div id="inv-error-box" class="hidden rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700"></div>
 
   <!-- Filter & Tombol Tambah -->
   <div class="flex flex-col gap-2.5 rounded-xl border border-slate-300/80 bg-[#f3f6f5] p-3.5 sm:flex-row sm:items-center sm:justify-between sm:p-4">
@@ -143,6 +144,7 @@ $initialStatus = in_array($requestedStatus, ['semua', 'menipis', 'habis'], true)
     <h3 class="text-sm font-bold text-slate-900">Tambah Stok Barang</h3>
     <p id="restock-label" class="mt-1 text-xs text-slate-600"></p>
     <input id="restock-qty-input" type="number" min="1" value="10" class="mt-3 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm font-bold" />
+    <div id="restock-error-box" class="mt-3 hidden rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"></div>
     <div class="mt-4 flex justify-end gap-2">
       <button type="button" onclick="closeRestockModal()" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700">Batal</button>
       <button type="button" onclick="submitRestock()" class="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700">Tambah Stok</button>
@@ -168,6 +170,17 @@ $initialStatus = in_array($requestedStatus, ['semua', 'menipis', 'habis'], true)
   function renderInventory() {
     const q = document.getElementById('inv-search-input').value.trim().toLowerCase();
     const threshold = Math.max(1, Number(document.getElementById('inv-threshold-input').value || 5));
+    let lowCount = 0;
+    let outCount = 0;
+    for (const p of INV_PRODUCTS) {
+      if (p.stock <= 0) outCount++;
+      else if (p.stock < threshold || p.stock <= p.minStock) lowCount++;
+    }
+    const lowEl = document.getElementById('inv-kpi-low');
+    const outEl = document.getElementById('inv-kpi-out');
+    if (lowEl) lowEl.textContent = lowCount;
+    if (outEl) outEl.textContent = outCount;
+
     const list = INV_PRODUCTS.filter((p) => {
       const isAlert = p.stock < threshold || p.stock <= p.minStock;
       const matchSt = invStatus === 'semua'
@@ -285,6 +298,9 @@ $initialStatus = in_array($requestedStatus, ['semua', 'menipis', 'habis'], true)
     restockProductId = id;
     document.getElementById('restock-label').textContent = `Tambah stok masuk untuk "${p.name}"`;
     document.getElementById('restock-qty-input').value = '10';
+    const errBox = document.getElementById('restock-error-box');
+    errBox.textContent = '';
+    errBox.classList.add('hidden');
     document.getElementById('restock-modal').classList.remove('hidden');
     document.getElementById('restock-modal').classList.add('flex');
   }
@@ -297,6 +313,8 @@ $initialStatus = in_array($requestedStatus, ['semua', 'menipis', 'habis'], true)
 
   async function submitRestock() {
     if (!restockProductId) return;
+    const errBox = document.getElementById('restock-error-box');
+    errBox.classList.add('hidden');
     try {
       await apiRequest('products/restock', {
         method: 'PATCH',
@@ -305,19 +323,23 @@ $initialStatus = in_array($requestedStatus, ['semua', 'menipis', 'habis'], true)
       });
       window.location.reload();
     } catch (err) {
-      alert(err.message);
+      errBox.textContent = err.message;
+      errBox.classList.remove('hidden');
     }
   }
 
   async function deleteProductItem(id) {
     const p = INV_PRODUCTS.find((x) => x.id === id);
     const label = p ? p.name : id;
+    const invErr = document.getElementById('inv-error-box');
+    invErr.classList.add('hidden');
     if (!confirm(`Hapus barang "${label}" secara permanen?`)) return;
     try {
       await apiRequest('products/delete', { method: 'DELETE', query: '&id=' + encodeURIComponent(id) });
       window.location.reload();
     } catch (err) {
-      alert(err.message);
+      invErr.textContent = err.message;
+      invErr.classList.remove('hidden');
     }
   }
 

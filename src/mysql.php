@@ -612,10 +612,17 @@ function mysqlCheckoutTransaction(array $input, array $actor): array
         }
 
         $prefix = 'INV-' . date('Ymd') . '-';
-        $seqStmt = $pdo->prepare('SELECT COUNT(*) FROM transactions WHERE invoice_number LIKE ? FOR UPDATE');
+        $seqStmt = $pdo->prepare('SELECT invoice_number FROM transactions WHERE invoice_number LIKE ? FOR UPDATE');
         $seqStmt->execute([$prefix . '%']);
-        $todayCount = (int)$seqStmt->fetchColumn();
-        $invoiceNumber = $prefix . str_pad((string)($todayCount + 1), 4, '0', STR_PAD_LEFT);
+        $maxSeq = 0;
+        $prefixLen = strlen($prefix);
+        foreach ($seqStmt->fetchAll() as $invRow) {
+            $suffix = substr((string)($invRow['invoice_number'] ?? ''), $prefixLen);
+            if ($suffix !== '' && ctype_digit($suffix)) {
+                $maxSeq = max($maxSeq, (int)$suffix);
+            }
+        }
+        $invoiceNumber = $prefix . str_pad((string)($maxSeq + 1), 4, '0', STR_PAD_LEFT);
 
         $txId = 'tx-' . time() . '-' . bin2hex(random_bytes(2));
         $cashierName = $actor['fullName'] ?: $settings['cashierName'];
@@ -801,7 +808,7 @@ function mysqlVoidTransaction(string $transactionId, array $actor, string $reaso
 
 function mysqlGetDailyReport(?string $dateKey): array
 {
-    $target = ($dateKey && preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateKey)) ? $dateKey : getLocalDateKey();
+    $target = normalizeValidDateKey($dateKey);
     $anchor = new DateTimeImmutable($target . ' 00:00:00');
     $startSql = $anchor->modify('-7 days')->format('Y-m-d 00:00:00');
     $endSql = $anchor->modify('+1 day')->format('Y-m-d 23:59:59');

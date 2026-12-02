@@ -26,9 +26,7 @@ $logs = [];
 $validTabs = ['kasir', 'inventaris', 'laporan', 'aktivitas'];
 $requestedTab = isset($_GET['tab']) ? (string)$_GET['tab'] : 'kasir';
 $activeTab = in_array($requestedTab, $validTabs, true) ? $requestedTab : 'kasir';
-$selectedDate = isset($_GET['date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$_GET['date'])
-    ? (string)$_GET['date']
-    : getLocalDateKey();
+$selectedDate = normalizeValidDateKey(isset($_GET['date']) ? (string)$_GET['date'] : null);
 
 try {
     $authStatus = getAuthStatus();

@@ -45,6 +45,16 @@ declare(strict_types=1);
         <label for="setting-address" class="mb-1 block text-xs font-medium text-slate-700">Alamat Toko</label>
         <input id="setting-address" type="text" required value="<?= e($settings['address']) ?>" class="w-full rounded-lg border border-slate-300 bg-[#fafcfc] px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none" />
       </div>
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div>
+          <label for="setting-phone" class="mb-1 block text-xs font-medium text-slate-700">No. Telepon / WA Toko</label>
+          <input id="setting-phone" type="text" value="<?= e($settings['phone'] ?? '') ?>" class="w-full rounded-lg border border-slate-300 bg-[#fafcfc] px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none" />
+        </div>
+        <div>
+          <label for="setting-cashier-name" class="mb-1 block text-xs font-medium text-slate-700">Nama Kasir Default</label>
+          <input id="setting-cashier-name" type="text" value="<?= e($settings['cashierName'] ?? '') ?>" class="w-full rounded-lg border border-slate-300 bg-[#fafcfc] px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none" />
+        </div>
+      </div>
       <div>
         <label for="setting-footer" class="mb-1 block text-xs font-medium text-slate-700">Pesan Bawah Struk</label>
         <input id="setting-footer" type="text" required value="<?= e($settings['receiptFooter']) ?>" class="w-full rounded-lg border border-slate-300 bg-[#fafcfc] px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none" />
@@ -67,6 +77,8 @@ declare(strict_types=1);
           + Tambah Tingkat Belanja
         </button>
       </div>
+
+      <div id="settings-error-box" class="hidden rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"></div>
 
       <div class="flex items-center justify-end gap-2.5 pt-2">
         <button type="button" onclick="closeSettingsModal()" class="rounded-lg border border-slate-300 bg-[#fafcfc] px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-200/70">Batal</button>
@@ -114,6 +126,7 @@ declare(strict_types=1);
       <div class="text-center">
         <div class="text-sm font-bold tracking-tight text-slate-950">${escapeHtml(settings.storeName || 'Kasir Ilham')}</div>
         <div class="mt-0.5 text-[11px] text-slate-600">${escapeHtml(settings.address || '')}</div>
+        ${settings.phone ? `<div class="text-[11px] text-slate-600">Telp: ${escapeHtml(settings.phone)}</div>` : ''}
         ${voidBanner}
       </div>
       <div class="my-3 border-t border-dashed border-slate-400"></div>
@@ -163,11 +176,11 @@ declare(strict_types=1);
       <div class="grid grid-cols-[minmax(0,1fr)_96px_auto] items-end gap-2 rounded-lg border border-emerald-200 bg-[#fafcfc] p-2.5">
         <div>
           <label class="mb-1 block text-[11px] font-medium text-slate-600">Minimal Belanja (Rp)</label>
-          <input type="number" min="1000" step="5000" required value="${tier.minPurchase}" onchange="promoTiersState[${idx}].minPurchase = Number(this.value || 0)" class="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 tabular-nums" />
+          <input type="number" min="1000" step="1" ${enabled ? 'required' : 'disabled'} value="${tier.minPurchase}" oninput="promoTiersState[${idx}].minPurchase = Number(this.value || 0)" class="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 tabular-nums" />
         </div>
         <div>
           <label class="mb-1 block text-[11px] font-medium text-slate-600">Diskon (%)</label>
-          <input type="number" min="0.5" max="100" step="0.5" required value="${tier.discountPct}" onchange="promoTiersState[${idx}].discountPct = Number(this.value || 0)" class="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-right font-mono text-xs text-slate-900 tabular-nums" />
+          <input type="number" min="0.1" max="100" step="any" ${enabled ? 'required' : 'disabled'} value="${tier.discountPct}" oninput="promoTiersState[${idx}].discountPct = Number(this.value || 0)" class="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-right font-mono text-xs text-slate-900 tabular-nums" />
         </div>
         <button type="button" ${promoTiersState.length <= 1 ? 'disabled' : ''} onclick="removePromoTierRow(${idx})" class="flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 text-xs text-slate-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-40">✕</button>
       </div>
@@ -195,6 +208,11 @@ declare(strict_types=1);
     const pd = (window.APP_SETTINGS && window.APP_SETTINGS.purchaseDiscount) || { enabled: true, tiers: [{ id: 'tier-100k', minPurchase: 100000, discountPct: 2 }] };
     document.getElementById('setting-promo-enabled').checked = Boolean(pd.enabled);
     promoTiersState = JSON.parse(JSON.stringify(pd.tiers && pd.tiers.length ? pd.tiers : [{ id: 'tier-100k', minPurchase: 100000, discountPct: 2 }]));
+    const errBox = document.getElementById('settings-error-box');
+    if (errBox) {
+      errBox.textContent = '';
+      errBox.classList.add('hidden');
+    }
     renderPromoTierRows();
     const modal = document.getElementById('settings-modal');
     modal.classList.remove('hidden');
@@ -211,6 +229,8 @@ declare(strict_types=1);
   document.getElementById('settings-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const btn = document.getElementById('settings-save-btn');
+    const errBox = document.getElementById('settings-error-box');
+    errBox.classList.add('hidden');
     btn.disabled = true;
     try {
       const updated = await apiRequest('store-settings', {
@@ -218,6 +238,8 @@ declare(strict_types=1);
         body: JSON.stringify({
           storeName: document.getElementById('setting-store-name').value.trim(),
           address: document.getElementById('setting-address').value.trim(),
+          phone: document.getElementById('setting-phone').value.trim(),
+          cashierName: document.getElementById('setting-cashier-name').value.trim(),
           receiptFooter: document.getElementById('setting-footer').value.trim(),
           purchaseDiscount: {
             enabled: document.getElementById('setting-promo-enabled').checked,
@@ -229,7 +251,8 @@ declare(strict_types=1);
       closeSettingsModal();
       window.location.reload();
     } catch (err) {
-      alert(err.message);
+      errBox.textContent = err.message;
+      errBox.classList.remove('hidden');
     } finally {
       btn.disabled = false;
     }

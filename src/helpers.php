@@ -75,6 +75,17 @@ function getLocalDateKey(?string $isoOrDate = null): string
     }
 }
 
+function normalizeValidDateKey(?string $dateKey): string
+{
+    if (is_string($dateKey) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateKey)) {
+        $dt = DateTimeImmutable::createFromFormat('!Y-m-d', $dateKey, new DateTimeZone(date_default_timezone_get()));
+        if ($dt !== false && $dt->format('Y-m-d') === $dateKey) {
+            return $dateKey;
+        }
+    }
+    return getLocalDateKey();
+}
+
 function formatIndonesianDateTime(?string $isoString): string
 {
     if (!$isoString) {
@@ -315,7 +326,7 @@ function calculateChange(int $total, int $cashPaid, string $paymentMethod = 'Tun
     ];
 }
 
-function computeInventorySummary(array $products): array
+function computeInventorySummary(array $products, int $threshold = DEFAULT_LOW_STOCK_THRESHOLD): array
 {
     $lowStockCount = 0;
     $outOfStockCount = 0;
@@ -323,12 +334,10 @@ function computeInventorySummary(array $products): array
 
     foreach ($products as $p) {
         $stock = (int)($p['stock'] ?? 0);
-        $minStock = (int)($p['minStock'] ?? 0);
         $buyPrice = (int)($p['buyPrice'] ?? 0);
-        $status = getStockStatus($stock, $minStock);
-        if ($status === 'habis') {
+        if ($stock <= 0) {
             $outOfStockCount++;
-        } elseif ($status === 'menipis') {
+        } elseif (isBelowStockThreshold($p, $threshold)) {
             $lowStockCount++;
         }
         $inventoryAssetValue += max(0, $stock) * max(0, $buyPrice);
@@ -418,7 +427,8 @@ function computeDailyReport(array $allTransactions, string $targetDate, array $p
             $productAgg[$pid]['revenue'] += $sub;
 
             $category = $productCategoryMap[$pid] ?? $productCategoryMap[$item['sku']] ?? 'Lainnya';
-            $itemProfit = ((int)$item['sellPrice'] - (int)$item['buyPrice']) * $qty;
+            $itemDiscount = (int)($item['discount'] ?? 0);
+            $itemProfit = ((int)$item['sellPrice'] - (int)$item['buyPrice']) * $qty - $itemDiscount;
             if (!isset($categoryAgg[$category])) {
                 $categoryAgg[$category] = [
                     'category' => $category,
@@ -451,9 +461,8 @@ function computeDailyReport(array $allTransactions, string $targetDate, array $p
         $dailyMap[$key]['count']++;
     }
 
-    $anchor = preg_match('/^\d{4}-\d{2}-\d{2}$/', $targetDate)
-        ? new DateTimeImmutable($targetDate . ' 12:00:00')
-        : new DateTimeImmutable('now');
+    $safeTargetDate = normalizeValidDateKey($targetDate);
+    $anchor = new DateTimeImmutable($safeTargetDate . ' 12:00:00');
     $months = [
         1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr',
         5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu',

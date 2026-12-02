@@ -613,7 +613,7 @@ function sbVoidTransaction(string $transactionId, array $actor, string $reason =
 
 function sbGetDailyReport(?string $dateKey): array
 {
-    $target = ($dateKey && preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateKey)) ? $dateKey : getLocalDateKey();
+    $target = normalizeValidDateKey($dateKey);
     $anchor = new DateTimeImmutable($target . ' 00:00:00');
     $startIso = $anchor->modify('-7 days')->format(DateTimeInterface::ATOM);
     $endIso = $anchor->modify('+2 days')->format(DateTimeInterface::ATOM);

@@ -732,13 +732,18 @@ function localCheckoutTransaction(array $input, array $actor): array
 
         $todayKey = $now->format('Ymd');
         $prefix = "INV-{$todayKey}-";
-        $todayCount = 0;
+        $prefixLen = strlen($prefix);
+        $maxSeq = 0;
         foreach ($db['transactions'] as $t) {
-            if (str_starts_with((string)($t['invoiceNumber'] ?? ''), $prefix)) {
-                $todayCount++;
+            $inv = (string)($t['invoiceNumber'] ?? '');
+            if (str_starts_with($inv, $prefix)) {
+                $suffix = substr($inv, $prefixLen);
+                if ($suffix !== '' && ctype_digit($suffix)) {
+                    $maxSeq = max($maxSeq, (int)$suffix);
+                }
             }
         }
-        $invoiceNumber = $prefix . str_pad((string)($todayCount + 1), 4, '0', STR_PAD_LEFT);
+        $invoiceNumber = $prefix . str_pad((string)($maxSeq + 1), 4, '0', STR_PAD_LEFT);
 
         $tx = [
             'id' => 'tx-' . time() . '-' . bin2hex(random_bytes(2)),
@@ -854,7 +859,7 @@ function localVoidTransaction(string $transactionId, array $actor, string $reaso
 function localGetDailyReport(?string $dateKey): array
 {
     $db = readDb();
-    $target = ($dateKey && preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateKey)) ? $dateKey : getLocalDateKey();
+    $target = normalizeValidDateKey($dateKey);
     return computeDailyReport($db['transactions'], $target, $db['products']);
 }
 

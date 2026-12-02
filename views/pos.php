@@ -80,11 +80,11 @@ declare(strict_types=1);
         <div id="disc-auto-info" class="text-[11px] text-emerald-900"></div>
 
         <div id="disc-manual-box" class="hidden items-center gap-2">
-          <select id="cart-disc-mode" onchange="renderCart()" class="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold">
+          <select id="cart-disc-mode" onchange="onCartDiscModeChange()" class="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold">
             <option value="rp">Rp</option>
             <option value="pct">%</option>
           </select>
-          <input id="cart-disc-input" type="number" min="0" step="100" value="0" oninput="renderCart()" class="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1 font-mono text-xs tabular-nums" />
+          <input id="cart-disc-input" type="number" min="0" step="100" value="0" oninput="renderCartTotalsOnly()" class="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1 font-mono text-xs tabular-nums" />
         </div>
       </div>
 
@@ -172,6 +172,7 @@ declare(strict_types=1);
       <label for="void-reason-input" class="mb-1 block text-xs font-medium text-slate-700">Alasan Pembatalan</label>
       <input id="void-reason-input" type="text" placeholder="Contoh: Salah input barang / pembeli batal" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
     </div>
+    <div id="void-error-box" class="mt-3 hidden rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700"></div>
     <div class="mt-4 flex justify-end gap-2">
       <button type="button" onclick="closeVoidModal()" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700">Batal</button>
       <button type="button" id="confirm-void-btn" onclick="confirmVoid()" class="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700">Konfirmasi Void</button>
@@ -349,17 +350,35 @@ declare(strict_types=1);
     return { pct, amount, nextTier };
   }
 
+  function onCartDiscModeChange() {
+    const mode = document.getElementById('cart-disc-mode').value;
+    const input = document.getElementById('cart-disc-input');
+    if (mode === 'pct') {
+      input.step = '0.5';
+      input.max = '100';
+      if (Number(input.value || 0) > 100) input.value = '100';
+    } else {
+      input.step = '100';
+      input.removeAttribute('max');
+    }
+    renderCartTotalsOnly();
+  }
+
+  function getItemDiscountForLine(item) {
+    if (discountScope !== 'item') return 0;
+    const gross = item.sellPrice * item.qty;
+    const val = Number(item.discountValue || 0);
+    if (val <= 0) return 0;
+    return item.discountType === 'pct'
+      ? Math.min(gross, Math.round((gross * Math.min(100, val)) / 100))
+      : Math.min(gross, Math.round(val));
+  }
+
   function computeCartNumbers() {
     let subtotal = 0;
     for (const item of cart) {
       const gross = item.sellPrice * item.qty;
-      let itemDisc = 0;
-      const val = Number(item.discountValue || 0);
-      if (val > 0) {
-        itemDisc = item.discountType === 'pct'
-          ? Math.min(gross, Math.round((gross * Math.min(100, val)) / 100))
-          : Math.min(gross, Math.round(val));
-      }
+      const itemDisc = getItemDiscountForLine(item);
       subtotal += Math.max(0, gross - itemDisc);
     }
 
@@ -379,55 +398,7 @@ declare(strict_types=1);
     return { subtotal, discount, total, autoInfo };
   }
 
-  function renderCart() {
-    const wrap = document.getElementById('pos-cart-items');
-    if (cart.length === 0) {
-      wrap.innerHTML = '<div class="py-8 text-center text-xs text-slate-500">Keranjang kosong. Pilih barang di sebelah kiri.</div>';
-    } else {
-      wrap.innerHTML = cart.map((item, idx) => {
-        const gross = item.sellPrice * item.qty;
-        const val = Number(item.discountValue || 0);
-        let itemDisc = 0;
-        if (val > 0) {
-          itemDisc = item.discountType === 'pct'
-            ? Math.min(gross, Math.round((gross * Math.min(100, val)) / 100))
-            : Math.min(gross, Math.round(val));
-        }
-        const net = Math.max(0, gross - itemDisc);
-        const itemDiscControl = discountScope === 'item'
-          ? `<div class="mt-1.5 flex items-center gap-1.5">
-               <span class="text-[10px] text-slate-500">Diskon item:</span>
-               <select onchange="cart[${idx}].discountType = this.value; renderCart();" class="rounded border border-slate-300 bg-white px-1 py-0.5 text-[10px]">
-                 <option value="rp" ${item.discountType === 'rp' ? 'selected' : ''}>Rp</option>
-                 <option value="pct" ${item.discountType === 'pct' ? 'selected' : ''}>%</option>
-               </select>
-               <input type="number" min="0" value="${item.discountValue || 0}" onchange="cart[${idx}].discountValue = Number(this.value || 0); renderCart();" class="w-20 rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[10px]" />
-             </div>`
-          : '';
-        return `
-          <div class="rounded-lg border border-slate-200 bg-[#fafcfc] p-2.5">
-            <div class="flex items-start justify-between gap-2">
-              <div class="min-w-0">
-                <div class="truncate text-xs font-semibold text-slate-900">${escapeHtml(item.name)}</div>
-                <div class="font-mono text-[11px] text-slate-500 tabular-nums">${formatRupiah(item.sellPrice)} / ${escapeHtml(item.unit)}</div>
-              </div>
-              <div class="flex items-center gap-1">
-                <button type="button" onclick="updateCartQty(${idx}, -1)" class="flex h-6 w-6 items-center justify-center rounded border border-slate-300 bg-white text-xs font-bold hover:bg-slate-100">-</button>
-                <span class="w-6 text-center font-mono text-xs font-bold tabular-nums">${item.qty}</span>
-                <button type="button" onclick="updateCartQty(${idx}, 1)" class="flex h-6 w-6 items-center justify-center rounded border border-slate-300 bg-white text-xs font-bold hover:bg-slate-100">+</button>
-              </div>
-            </div>
-            ${itemDisc > 0 ? `<div class="mt-1 flex justify-between font-mono text-[10px] text-red-700 tabular-nums"><span>Diskon item</span><span>-${formatRupiah(itemDisc)}</span></div>` : ''}
-            <div class="mt-1 flex justify-between font-mono text-[11px] font-semibold text-slate-700 tabular-nums">
-              <span>Subtotal item</span>
-              <span>${formatRupiah(net)}</span>
-            </div>
-            ${itemDiscControl}
-          </div>
-        `;
-      }).join('');
-    }
-
+  function renderCartTotalsOnly() {
     const { subtotal, discount, total, autoInfo } = computeCartNumbers();
     document.getElementById('cart-subtotal-text').textContent = formatRupiah(subtotal);
     document.getElementById('cart-discount-text').textContent = '-' + formatRupiah(discount);
@@ -446,6 +417,72 @@ declare(strict_types=1);
     }
 
     updatePaymentPreview();
+  }
+
+  function updateItemDiscountInput(idx, type, value) {
+    const item = cart[idx];
+    if (!item) return;
+    if (type !== null) item.discountType = type;
+    if (value !== null) item.discountValue = Math.max(0, Number(value || 0));
+    const gross = item.sellPrice * item.qty;
+    const itemDisc = getItemDiscountForLine(item);
+    const net = Math.max(0, gross - itemDisc);
+    const discEl = document.getElementById(`item-disc-line-${idx}`);
+    if (discEl) {
+      discEl.classList.toggle('hidden', itemDisc <= 0);
+      discEl.classList.toggle('flex', itemDisc > 0);
+      const valSpan = discEl.querySelector('[data-disc-val]');
+      if (valSpan) valSpan.textContent = '-' + formatRupiah(itemDisc);
+    }
+    const subEl = document.getElementById(`item-sub-${idx}`);
+    if (subEl) subEl.textContent = formatRupiah(net);
+    renderCartTotalsOnly();
+  }
+
+  function renderCart() {
+    const wrap = document.getElementById('pos-cart-items');
+    if (cart.length === 0) {
+      wrap.innerHTML = '<div class="py-8 text-center text-xs text-slate-500">Keranjang kosong. Pilih barang di sebelah kiri.</div>';
+    } else {
+      wrap.innerHTML = cart.map((item, idx) => {
+        const gross = item.sellPrice * item.qty;
+        const itemDisc = getItemDiscountForLine(item);
+        const net = Math.max(0, gross - itemDisc);
+        const itemDiscControl = discountScope === 'item'
+          ? `<div class="mt-1.5 flex items-center gap-1.5">
+               <span class="text-[10px] text-slate-500">Diskon item:</span>
+               <select onchange="updateItemDiscountInput(${idx}, this.value, null)" class="rounded border border-slate-300 bg-white px-1 py-0.5 text-[10px]">
+                 <option value="rp" ${item.discountType === 'rp' ? 'selected' : ''}>Rp</option>
+                 <option value="pct" ${item.discountType === 'pct' ? 'selected' : ''}>%</option>
+               </select>
+               <input type="number" min="0" step="${item.discountType === 'pct' ? '0.5' : '100'}" value="${item.discountValue || 0}" oninput="updateItemDiscountInput(${idx}, null, this.value)" class="w-20 rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[10px]" />
+             </div>`
+          : '';
+        return `
+          <div class="rounded-lg border border-slate-200 bg-[#fafcfc] p-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="truncate text-xs font-semibold text-slate-900">${escapeHtml(item.name)}</div>
+                <div class="font-mono text-[11px] text-slate-500 tabular-nums">${formatRupiah(item.sellPrice)} / ${escapeHtml(item.unit)}</div>
+              </div>
+              <div class="flex items-center gap-1">
+                <button type="button" onclick="updateCartQty(${idx}, -1)" class="flex h-6 w-6 items-center justify-center rounded border border-slate-300 bg-white text-xs font-bold hover:bg-slate-100">-</button>
+                <span class="w-6 text-center font-mono text-xs font-bold tabular-nums">${item.qty}</span>
+                <button type="button" onclick="updateCartQty(${idx}, 1)" class="flex h-6 w-6 items-center justify-center rounded border border-slate-300 bg-white text-xs font-bold hover:bg-slate-100">+</button>
+              </div>
+            </div>
+            <div id="item-disc-line-${idx}" class="mt-1 ${itemDisc > 0 ? 'flex' : 'hidden'} justify-between font-mono text-[10px] text-red-700 tabular-nums"><span>Diskon item</span><span data-disc-val>-${formatRupiah(itemDisc)}</span></div>
+            <div class="mt-1 flex justify-between font-mono text-[11px] font-semibold text-slate-700 tabular-nums">
+              <span>Subtotal item</span>
+              <span id="item-sub-${idx}">${formatRupiah(net)}</span>
+            </div>
+            ${itemDiscControl}
+          </div>
+        `;
+      }).join('');
+    }
+
+    renderCartTotalsOnly();
   }
 
   function setPaymentMethod(pm) {
@@ -501,8 +538,8 @@ declare(strict_types=1);
         items: cart.map((c) => ({
           productId: c.productId,
           qty: c.qty,
-          discountType: c.discountType,
-          discountValue: c.discountValue,
+          discountType: discountScope === 'item' ? c.discountType : 'rp',
+          discountValue: discountScope === 'item' ? c.discountValue : 0,
         })),
         useAutoDiscount: discountScope === 'auto',
         discountType: discountScope === 'total' ? document.getElementById('cart-disc-mode').value : 'rp',
@@ -567,6 +604,9 @@ declare(strict_types=1);
     pendingVoidTxId = id;
     document.getElementById('void-target-label').textContent = `Batalkan transaksi ${inv} dan kembalikan stok barang?`;
     document.getElementById('void-reason-input').value = '';
+    const errBox = document.getElementById('void-error-box');
+    errBox.textContent = '';
+    errBox.classList.add('hidden');
     document.getElementById('void-modal').classList.remove('hidden');
     document.getElementById('void-modal').classList.add('flex');
   }
@@ -580,6 +620,8 @@ declare(strict_types=1);
   async function confirmVoid() {
     if (!pendingVoidTxId) return;
     const btn = document.getElementById('confirm-void-btn');
+    const errBox = document.getElementById('void-error-box');
+    errBox.classList.add('hidden');
     btn.disabled = true;
     try {
       await apiRequest('transactions/void', {
@@ -589,7 +631,8 @@ declare(strict_types=1);
       });
       window.location.reload();
     } catch (err) {
-      alert(err.message);
+      errBox.textContent = err.message;
+      errBox.classList.remove('hidden');
     } finally {
       btn.disabled = false;
     }

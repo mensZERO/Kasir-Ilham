@@ -126,9 +126,11 @@ try {
     }
 
     if ($route === 'auth/setup' && $method === 'POST') {
-        // Jika request berasal dari UI PHP same-origin tanpa Bearer flow, cek CSRF bila session sudah ada
         if (isset($_COOKIE['kasir_ilham_sid'])) {
-            requireSessionCsrfIfNoBearer();
+            ensurePhpSessionStarted();
+            if (!empty($_SESSION['csrf_token'])) {
+                requireSessionCsrfIfNoBearer();
+            }
         }
         $body = readJsonBody();
         $user = bootstrapFirstAdmin(
@@ -147,7 +149,10 @@ try {
 
     if ($route === 'auth/login' && $method === 'POST') {
         if (isset($_COOKIE['kasir_ilham_sid'])) {
-            requireSessionCsrfIfNoBearer();
+            ensurePhpSessionStarted();
+            if (!empty($_SESSION['csrf_token'])) {
+                requireSessionCsrfIfNoBearer();
+            }
         }
         $body = readJsonBody();
         $user = authenticateUser(
