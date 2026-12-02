@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "node -e \"const fs=require('fs');const u=(process.env.API_BASE_URL||process.env.VITE_API_BASE_URL||'').trim().replace(/\\/+$/,'');fs.mkdirSync('dist',{recursive:true});for(const f of ['index.html','config.js']){fs.copyFileSync(f,'dist/'+f);}if(u){fs.writeFileSync('dist/config.js','window.API_BASE_URL='+JSON.stringify(u)+';\\n');}\"",
+  "buildCommand": "mkdir -p dist && cp index.html config.js dist/ && node -e \"const u=(process.env.API_BASE_URL||process.env.VITE_API_BASE_URL||'').trim().replace(/\\/+$/,'');u&&fs.writeFileSync('dist/config.js','window.API_BASE_URL='+JSON.stringify(u)+';')\"",
   "outputDirectory": "dist",
   "rewrites": [
     {
